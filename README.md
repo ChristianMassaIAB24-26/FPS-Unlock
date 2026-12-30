@@ -16,8 +16,15 @@ Open it in a game with **L + D-pad Down + Minus** → *FPS Unlock*. The mode is 
 | No limit | VSync off, no cap: shows what the console can really do |
 
 The TV still refreshes at 60 Hz, so above that you see no extra frames, only tearing. Games whose logic is tied
-to the frame rate will run fast. **Do not use it online.** *Breath of the Wild* is not supported: the plugin
-only shows its frame rate.
+to the frame rate will run fast. **Do not use it online.**
+
+### Breath of the Wild (experimental, from 0.4)
+
+In this game the plugin also adjusts the internal clock so that it does not run fast, and *No limit* stops at 120 fps.
+**This part has not been tested on a console yet**: back up your save. It needs v208. Above 30 fps the sound timers
+(fades, for example) are known to run fast, and the interface is only exact at 30 and 60 fps; other things may not follow
+the clock either. If the plugin does not recognise the clock, it changes nothing. If a session neither lasts
+about 5 minutes nor closes normally, the next one starts in *Original*.
 
 ## Install
 
@@ -56,17 +63,34 @@ the console testing was done by the repository owner.
    Switching to Original and back fixed it by hand, so the plugin now does that for 60 frames. The cause is
    unknown, and this fix is **not yet confirmed on a console**.
 
-A speed correction for *Breath of the Wild*, based on the FPS++ graphic pack, was also tried privately. It is
-**not included**: the FPS++ authors do not allow redistributing it or parts of it without permission.
+### Breath of the Wild without patching the game
+
+1. **The game can already do it.** The public [decompilation](https://github.com/zeldaret/botw) of the Switch version
+   documents a variable step clock in its engine (`ksys::VFR`): it stores how many refreshes each frame lasts and a
+   ratio to the 30 fps the game was designed for.
+2. **Finding it.** The object holds 18 pointers to itself. The plugin walks the game's memory, a little every frame,
+   until it finds that shape. In the European v208 executable the layout is the expected one, and in the game running in
+   Cemu there is a single match, the right one.
+3. **Adjusting it.** The measured ratio is written once per frame. No instruction is modified.
+4. **The 30 fps limit.** Every frame the game repeats `GX2WaitForVsync` and `GX2GetSwapStatus` until everything it handed
+   over has been shown. The plugin hooks both: it skips the wait and answers that nothing is pending.
+5. **Measured with the game in Cemu at 60 fps**, on the title screen and writing the clock from outside, because Cemu
+   does not load plugins: unadjusted, the 8 counters observed ran at double speed; adjusted, 5 went back to their normal
+   rate. The other 3 belong to the sound, which clamps the ratio to a minimum of 1.
+
+An earlier correction based on the FPS++ graphic pack was tried privately. It is **not included**, neither its code
+nor its addresses: its authors do not allow redistributing it or parts of it without permission.
 
 ## Build
 
 With devkitPro installed, from its MSYS2 shell: `./compilar.sh`. It downloads and builds the pinned versions of
-the plugin libraries inside the project. Tests: `make` in `tests/cemu`, then `verificar.ps1 -Cemu <Cemu folder>`.
+the plugin libraries inside the project. Tests, against a simulated game: `make` in `tests/vfr` (no emulator), and
+`make` in `tests/cemu`, then `verificar.ps1 -Cemu <Cemu folder>`.
 
 ## Sources and credits
 
 - [cemu_graphic_packs](https://github.com/cemu-project/cemu_graphic_packs): how Cemu unlocks frame rates.
+- [zeldaret/botw](https://github.com/zeldaret/botw): how the *Breath of the Wild* clock works.
 - [CodePatchPlugin](https://github.com/theawesomecoder61/CodePatchPlugin) by theawesomecoder61, inspired by
   [CafeLoader](https://github.com/aboood40091/CafeLoader): code patching on console.
 - [Aroma](https://github.com/wiiu-env/Aroma), [Wii U Plugin System](https://github.com/wiiu-env/WiiUPluginSystem)

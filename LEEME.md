@@ -16,8 +16,15 @@ Se abre dentro del juego con **L + cruceta abajo + Menos** → *FPS Unlock*. El 
 | Sin límite | Sin sincronización y sin tope: se ve lo que de verdad da la consola |
 
 La tele sigue a 60 Hz: por encima no se ven más imágenes, solo cortes (tearing). Los juegos cuya lógica va
-ligada a los fps irán acelerados. **No lo uses jugando online.** *Breath of the Wild* no es compatible: en él
-el plugin solo muestra los fps.
+ligada a los fps irán acelerados. **No lo uses jugando online.**
+
+### Breath of the Wild (experimental, desde la 0.4)
+
+En este juego el plugin ajusta además el reloj interno para que no vaya acelerado, y *Sin límite* llega como
+mucho a 120 fps. **Esta parte aún no se ha probado en una consola**: haz copia de tu partida. Hace falta la v208. Se
+sabe que por encima de 30 fps los temporizadores del sonido (por ejemplo, los fundidos) van rápidos, y que la interfaz
+solo va exacta a 30 y 60 fps; puede haber más cosas que no sigan el reloj. Si el plugin no reconoce el reloj, no
+cambia nada. Si una sesión no dura unos 5 minutos ni se cierra con normalidad, la siguiente empieza en *Original*.
 
 ## Instalar
 
@@ -58,17 +65,34 @@ las pruebas en consola las hizo quien mantiene el repositorio.
    Original y volver lo arreglaba a mano, así que ahora el plugin lo hace durante 60 fotogramas. La causa no se
    conoce y el arreglo **aún no está confirmado en consola**.
 
-También se probó en privado una corrección de velocidad para *Breath of the Wild* basada en el pack FPS++. **No
-está incluida**: sus autores no permiten redistribuirlo, ni partes de él, sin permiso.
+### Breath of the Wild sin parchear el juego
+
+1. **El juego ya sabe hacerlo.** La [descompilación pública](https://github.com/zeldaret/botw) de la versión de
+   Switch documenta en su motor un reloj de paso variable (`ksys::VFR`): guarda cuántos refrescos dura cada imagen y
+   una proporción respecto a los 30 fps de diseño.
+2. **Encontrarlo.** El objeto contiene 18 punteros hacia sí mismo. El plugin recorre la memoria del juego un poco en
+   cada fotograma hasta dar con esa forma. En el ejecutable v208 europeo las posiciones son las esperadas, y en el juego
+   en marcha en Cemu solo hay una coincidencia, la correcta.
+3. **Ajustarlo.** Una vez por fotograma se escribe la proporción medida. No se modifica ninguna instrucción.
+4. **El límite de 30.** En cada fotograma, el juego repite `GX2WaitForVsync` y `GX2GetSwapStatus` hasta que se ha
+   mostrado todo lo entregado. El plugin intercepta las dos: se salta la espera y responde que no queda nada pendiente.
+5. **Medido con el juego en Cemu a 60 fps**, en la pantalla inicial y escribiendo el reloj desde fuera, porque Cemu no
+   carga plugins: sin ajustar, los 8 contadores observados iban al doble; ajustado, 5 volvieron a su ritmo. Los otros 3
+   son del sonido, que recorta la proporción a un mínimo de 1.
+
+En privado se probó antes otra corrección, basada en el pack FPS++. **No está incluida**: ni su código ni sus
+direcciones, porque sus autores no permiten redistribuirlo, ni partes de él, sin permiso.
 
 ## Compilar
 
 Con devkitPro instalado, desde su terminal MSYS2: `./compilar.sh`. Descarga y compila dentro del proyecto las
-versiones fijadas de las librerías. Pruebas: `make` en `tests/cemu` y después `verificar.ps1 -Cemu <carpeta>`.
+versiones fijadas de las librerías. Pruebas, contra un juego simulado: `make` en `tests/vfr` (sin emulador), y `make`
+en `tests/cemu` seguido de `verificar.ps1 -Cemu <carpeta>`.
 
 ## Fuentes y créditos
 
 - [cemu_graphic_packs](https://github.com/cemu-project/cemu_graphic_packs): cómo desbloquea fps Cemu.
+- [zeldaret/botw](https://github.com/zeldaret/botw): cómo funciona el reloj de *Breath of the Wild*.
 - [CodePatchPlugin](https://github.com/theawesomecoder61/CodePatchPlugin), de theawesomecoder61, inspirado en
   [CafeLoader](https://github.com/aboood40091/CafeLoader): parchear código en consola.
 - [Aroma](https://github.com/wiiu-env/Aroma), [Wii U Plugin System](https://github.com/wiiu-env/WiiUPluginSystem)

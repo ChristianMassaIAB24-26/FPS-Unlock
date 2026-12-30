@@ -8,9 +8,11 @@ CXXFLAGS  = -g -Wall -O2 $(MACHDEP) -D__WIIU__ -D__WUT__ -Istubs -I$(SRC) -I$(WU
 
 all: fpsplugin.rpx
 
-plugin.o: plugin.cpp $(SRC)/main.cpp $(SRC)/frametime.h $(wildcard stubs/*.h stubs/*/*.h stubs/*/*/*.h)
+plugin.o: plugin.cpp $(SRC)/main.cpp $(SRC)/frametime.h $(SRC)/vfr.h $(wildcard stubs/*.h stubs/*/*.h stubs/*/*/*.h)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
-fpsplugin.elf: plugin.o
+vfr.o: $(SRC)/vfr.cpp $(SRC)/vfr.h
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+fpsplugin.elf: plugin.o vfr.o
 	$(CXX) -g $(ARCH) $(RPXSPECS) $^ -L$(WUT_ROOT)/lib -lwut -o $@
 
 clean:

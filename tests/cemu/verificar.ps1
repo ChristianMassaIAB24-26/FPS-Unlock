@@ -13,7 +13,12 @@ if (Test-Path $Trabajo) { Remove-Item -Recurse -Force $Trabajo }
 New-Item -ItemType Directory -Force "$Trabajo\portable\sdcard" | Out-Null
 Copy-Item "$Cemu\Cemu.exe" $Trabajo
 Copy-Item "$Cemu\resources", "$Cemu\gameProfiles" $Trabajo -Recurse
-Copy-Item "$Cemu\portable\settings.xml" "$Trabajo\portable\settings.xml"
+if (Test-Path "$Cemu\portable\settings.xml") {
+    Copy-Item "$Cemu\portable\settings.xml" "$Trabajo\portable\settings.xml"
+} else { # Cemu recien descargado: ajustes minimos para que no abra el asistente inicial
+    '<?xml version="1.0" encoding="UTF-8"?><content><check_update>false</check_update></content>' |
+        Set-Content "$Trabajo\portable\settings.xml" -Encoding ascii
+}
 Copy-Item "$aqui\fpsplugin.rpx" $Trabajo
 
 # La ventana no debe minimizarse: Cemu falla al crear la imagen.

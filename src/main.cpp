@@ -1,8 +1,11 @@
 // FPS Unlock: cambia el limite de fps de los juegos de Wii U desde el menu de plugins,
-// y muestra los fps reales.
+// y muestra los fps reales. En Breath of the Wild ajusta ademas el reloj del juego (ver vfr.h).
+#include <coreinit/memory.h>
+#include <coreinit/memorymap.h>
 #include <coreinit/thread.h>
 #include <coreinit/time.h>
 #include <coreinit/title.h>
+#include <gx2/event.h>
 #include <gx2/swap.h>
 #include <notifications/notifications.h>
 #include <wups.h>
@@ -16,10 +19,11 @@
 #include <string.h>
 
 #include "frametime.h"
+#include "vfr.h"
 
 WUPS_PLUGIN_NAME("FPS Unlock");
 WUPS_PLUGIN_DESCRIPTION("Cambia el limite de fps de los juegos y muestra los fps");
-WUPS_PLUGIN_VERSION("0.3");
+WUPS_PLUGIN_VERSION("0.4");
 WUPS_PLUGIN_AUTHOR("ChristianMassaIAB24-26");
 WUPS_PLUGIN_LICENSE("GPL-3.0-or-later");
 
@@ -37,6 +41,20 @@ constexpr const char *LOG_PATH = FPS_LOG_PATH;
 
 // Fotogramas en modo Original al volver del menu HOME (ver OnFrame).
 constexpr uint32_t RECOVER_FRAMES = 60;
+
+// BotW: fotogramas (unos 5 minutos a 30 fps) para dar por buena la sesion. Una salida normal
+// tambien la da por buena; un cuelgue, no, y el siguiente arranque empieza en Original.
+constexpr uint32_t GUARD_FRAMES = 9000;
+
+// BotW: memoria revisada por fotograma, vueltas completas y descanso entre ellas al buscar el reloj.
+constexpr uint32_t SCAN_PAGE          = 0x1000;
+constexpr uint32_t SCAN_PAGES         = 1024;
+constexpr uint32_t SCAN_PASSES        = 10;
+constexpr uint32_t SCAN_PAUSE_FRAMES  = 300;
+
+// BotW: esperas de vsync que se saltan como mucho en un fotograma. Si el juego pide mas, se
+// espera de verdad, para no dejar un bucle girando sin fin.
+constexpr uint32_t MAX_SKIPPED_WAITS = 4;
 
 enum Mode : int32_t {
     MODE_ORIGINAL = 0,
@@ -67,6 +85,22 @@ OSTime sWindowStart;
 uint32_t sWindowFrames;
 bool sStatsWritten;
 
+// Breath of the Wild
+VfrClock sClock;
+bool sPartialLogged;
+uint32_t sScanAddr;
+uint32_t sScanEnd;
+uint32_t sScanPasses;
+uint32_t sScanPause;
+uint32_t sScanReadable; // paginas leidas en esta vuelta, para el registro
+bool sGuardPending;
+uint32_t sGuardFrames;
+volatile uint32_t sSkippedWaits; // en este fotograma
+volatile uint32_t sWaitCalls;    // para el registro
+volatile uint32_t sSwapStatusCalls;
+uint32_t sReportFrames;
+uint32_t sReports;
+
 NotificationModuleHandle sNotification;
 bool sNotificationReady;
 
@@ -95,9 +129,10 @@ bool IsBotwTitle(uint64_t titleId) {
            titleId == 0x00050000101C9500ULL;   // EUR
 }
 
-// BotW no se toca: su logica va a 30 fps y, sin corregirla, el juego iria acelerado.
+// En BotW no se fuerza nada hasta encontrar su reloj: sin ajustarlo, el juego iria acelerado.
 int32_t EffectiveMode() {
-    if (!sActive || sIsBotw || sRecover) return MODE_ORIGINAL;
+    if (!sActive || sRecover) return MODE_ORIGINAL;
+    if (sIsBotw && !sClock.attached()) return MODE_ORIGINAL;
     return sMode;
 }
 
@@ -151,15 +186,133 @@ void ShowNotification(float fps) {
     }
 }
 
-// Tope de 60 sin sincronizacion vertical. Con ella (intervalo 1) un fotograma que tarda algo
+// Tope sin sincronizacion vertical. Con ella (intervalo 1) un fotograma que tarda algo
 // mas de 33 ms se retiene hasta los 50 ms y el juego cae a 20 fps.
-void LimitTo60() {
+void LimitTo(OSTime frameTicks) {
     OSTime now = OSGetSystemTime();
     if (sNextFrame > now) {
         OSSleepTicks(sNextFrame - now);
         now = sNextFrame;
     }
-    sNextFrame = now + (OSTime) OSTimerClockSpeed * 1001 / 60000; // 59,94 Hz, como la tele
+    sNextFrame = now + frameTicks;
+}
+
+// --- Breath of the Wild ---
+
+void SetGuard(bool pending) {
+    if (sGuardPending == pending) return;
+    sGuardPending = pending;
+    sGuardFrames  = 0;
+    WUPSStorageAPI::Store("botwPending", pending);
+    WUPSStorageAPI::SaveStorage();
+}
+
+void LogClockMemory(const volatile uint32_t *table) {
+    for (int i = -16; i < 64; i += 8) {
+        Log("  %+04d: %08X %08X %08X %08X %08X %08X %08X %08X", i, (unsigned) table[i], (unsigned) table[i + 1],
+            (unsigned) table[i + 2], (unsigned) table[i + 3], (unsigned) table[i + 4], (unsigned) table[i + 5],
+            (unsigned) table[i + 6], (unsigned) table[i + 7]);
+    }
+}
+
+// Revisa un trozo de la memoria del juego en cada fotograma hasta encontrar el reloj.
+void ScanForClock() {
+    if (sScanPasses >= SCAN_PASSES) return;
+    if (sScanPause) {
+        sScanPause--;
+        return;
+    }
+    if (sScanAddr == 0) {
+        uint32_t start = 0, size = 0;
+        if (OSGetMemBound(OS_MEM2, &start, &size) != 0 || size < 2 * SCAN_PAGE) {
+            sScanPasses = SCAN_PASSES;
+            Log("BotW: no se puede consultar la memoria del juego");
+            return;
+        }
+        sScanAddr     = (start + SCAN_PAGE - 1) & ~(SCAN_PAGE - 1);
+        sScanEnd      = (start + size) & ~(SCAN_PAGE - 1);
+        sScanReadable = 0;
+    }
+
+    OSTime limit = OSGetSystemTime() + (OSTime) OSTimerClockSpeed / 500; // 2 ms
+    for (uint32_t pages = 0; pages < SCAN_PAGES && sScanAddr < sScanEnd; pages++, sScanAddr += SCAN_PAGE) {
+        if (OSGetSystemTime() > limit) return;
+        if (!OSIsAddressValid(sScanAddr)) continue;
+        sScanReadable++;
+        for (uint32_t addr = sScanAddr; addr < sScanAddr + SCAN_PAGE; addr += 4) {
+            volatile uint32_t *word = (volatile uint32_t *) addr;
+            if (!VfrMayStartAt(*word, addr)) continue;
+            if (!OSIsAddressValid(addr - 0x40) || !OSIsAddressValid(addr + 0x100)) continue;
+            VfrMatch match = VfrCheck(word, addr);
+            if (match == VfrMatch::Full) {
+                sClock.attach(word, addr);
+                Log("BotW: reloj encontrado en %08X, diseno %u fps", (unsigned) addr, (unsigned) sClock.designFps());
+                return;
+            }
+            if (match == VfrMatch::Partial && !sPartialLogged) {
+                sPartialLogged = true;
+                Log("BotW: reloj con una forma distinta de la esperada en %08X, no se toca", (unsigned) addr);
+                LogClockMemory(word);
+            }
+        }
+    }
+    if (sScanAddr >= sScanEnd) {
+        sScanAddr  = 0;
+        sScanPause = SCAN_PAUSE_FRAMES;
+        if (++sScanPasses == SCAN_PASSES) {
+            Log("BotW: no se encuentra el reloj del juego; se queda en Original (%u paginas leidas hasta %08X)",
+                (unsigned) sScanReadable, (unsigned) sScanEnd);
+        }
+    }
+}
+
+void ResetCounters() {
+    sReportFrames    = 0;
+    sWaitCalls       = 0;
+    sSwapStatusCalls = 0;
+}
+
+// Tres lineas de registro, una cada 600 fotogramas, para saber como espera el juego al vsync.
+void ReportBotw() {
+    if (sReports >= 3 || ++sReportFrames < 600) return;
+    Log("BotW: en %u fotogramas, esperas de vsync %u, consultas de estado %u; proporcion %.3f, intervalo %u",
+        (unsigned) sReportFrames, (unsigned) sWaitCalls, (unsigned) sSwapStatusCalls, (double) sClock.ratio(), (unsigned) sClock.interval());
+    sReports++;
+    ResetCounters();
+}
+
+void BotwFrame(int32_t mode, float frameSeconds) {
+    sSkippedWaits = 0;
+    if (sMode != MODE_ORIGINAL && !sClock.attached()) ScanForClock();
+    if (mode == MODE_ORIGINAL) {
+        sClock.release();
+        return;
+    }
+    if (!sClock.drive(frameSeconds)) {
+        Log("BotW: el reloj del juego ya no es valido; se busca otra vez");
+        sScanAddr = sScanPasses = sScanPause = 0;
+        return;
+    }
+    if (!sGuardFrames) SetGuard(true);
+    if (sGuardPending && ++sGuardFrames >= GUARD_FRAMES) {
+        SetGuard(false);
+        sGuardFrames = 1; // no volver a pedirlo en esta sesion
+    }
+    ReportBotw();
+}
+
+const char *BotwStatusText() {
+    if (sClock.attached()) return "BotW (experimental): reloj del juego encontrado";
+    if (sMode == MODE_ORIGINAL) return "BotW (experimental): elige un modo";
+    if (sScanPasses >= SCAN_PASSES) return "BotW: reloj no encontrado, no se toca";
+    return "BotW (experimental): buscando el reloj del juego";
+}
+
+// true si esta espera se puede saltar.
+bool SkipWait() {
+    if (!sClock.driving() || sSkippedWaits >= MAX_SKIPPED_WAITS) return false;
+    sSkippedWaits = sSkippedWaits + 1;
+    return true;
 }
 
 void OnFrame() {
@@ -172,7 +325,8 @@ void OnFrame() {
 
     int32_t mode = EffectiveMode();
     ApplyInterval();
-    if (mode == MODE_60) LimitTo60();
+    if (mode == MODE_60) LimitTo((OSTime) OSTimerClockSpeed * 1001 / 60000); // 59,94 Hz, como la tele
+    else if (mode == MODE_UNCAPPED && sIsBotw) LimitTo((OSTime) OSTimerClockSpeed / 120); // lo que admite VfrClock
 
     OSTime now = OSGetSystemTime();
     if (sLastFrame == 0) {
@@ -180,7 +334,9 @@ void OnFrame() {
         sWindowStart = now;
         return;
     }
-    sLastFrame = now;
+    float frameSeconds = (float) (now - sLastFrame) / (float) OSTimerClockSpeed;
+    sLastFrame         = now;
+    if (sIsBotw) BotwFrame(mode, frameSeconds);
 
     if (sRecover) { // no cuenta para el contador ni para el resumen
         sRecover--;
@@ -217,6 +373,7 @@ void WriteStats() {
 void ModeChanged(ConfigItemMultipleValues *, uint32_t value) {
     sMode = (int32_t) value;
     if (sActive) WUPSStorageAPI::Store(sModeKey, sMode);
+    sScanPasses = 0; // elegir modo otra vez repite la busqueda
 }
 
 void BoolChanged(ConfigItemBoolean *item, bool value) {
@@ -238,12 +395,9 @@ WUPSConfigAPICallbackStatus MenuOpened(WUPSConfigCategoryHandle rootHandle) {
                 {MODE_60, "Tope de 60 fps"},
                 {MODE_UNCAPPED, "Sin limite"},
         };
-        if (sIsBotw) {
-            root.add(WUPSConfigItemStub::Create("BotW no es compatible: ira acelerado, no se cambia"));
-        } else {
-            root.add(WUPSConfigItemMultipleValues::CreateFromValue("mode", "Fps de este juego", (int32_t) MODE_ORIGINAL,
-                                                                   sMode, kModes, ModeChanged));
-        }
+        root.add(WUPSConfigItemMultipleValues::CreateFromValue("mode", "Fps de este juego", (int32_t) MODE_ORIGINAL,
+                                                               sMode, kModes, ModeChanged));
+        if (sIsBotw) root.add(WUPSConfigItemStub::Create(BotwStatusText()));
         root.add(WUPSConfigItemBoolean::Create("showFps", "Mostrar fps", true, sShowFps, BoolChanged));
     } catch (std::exception &e) {
         return WUPSCONFIG_API_CALLBACK_RESULT_ERROR;
@@ -264,10 +418,26 @@ DECL_FUNCTION(void, GX2SwapScanBuffers) {
     real_GX2SwapScanBuffers();
 }
 
+// Al empezar cada fotograma, BotW repite "esperar al vsync, consultar el estado" hasta que se han
+// mostrado todas las imagenes entregadas. Con su reloj en marcha, se salta la espera y se le dice
+// que ya no queda ninguna pendiente.
+DECL_FUNCTION(void, GX2WaitForVsync) {
+    sWaitCalls = sWaitCalls + 1;
+    if (!SkipWait()) real_GX2WaitForVsync();
+}
+
+DECL_FUNCTION(void, GX2GetSwapStatus, uint32_t *swapCount, uint32_t *flipCount, OSTime *lastFlip, OSTime *lastVsync) {
+    sSwapStatusCalls = sSwapStatusCalls + 1;
+    real_GX2GetSwapStatus(swapCount, flipCount, lastFlip, lastVsync);
+    if (sClock.driving() && sSkippedWaits && swapCount && flipCount) *flipCount = *swapCount;
+}
+
 WUPS_MUST_REPLACE_FOR_PROCESS(GX2SetSwapInterval, WUPS_LOADER_LIBRARY_GX2, GX2SetSwapInterval,
                               WUPS_FP_TARGET_PROCESS_GAME);
 WUPS_MUST_REPLACE_FOR_PROCESS(GX2SwapScanBuffers, WUPS_LOADER_LIBRARY_GX2, GX2SwapScanBuffers,
                               WUPS_FP_TARGET_PROCESS_GAME);
+WUPS_MUST_REPLACE_FOR_PROCESS(GX2WaitForVsync, WUPS_LOADER_LIBRARY_GX2, GX2WaitForVsync, WUPS_FP_TARGET_PROCESS_GAME);
+WUPS_MUST_REPLACE_FOR_PROCESS(GX2GetSwapStatus, WUPS_LOADER_LIBRARY_GX2, GX2GetSwapStatus, WUPS_FP_TARGET_PROCESS_GAME);
 
 // --- ciclo de vida ---
 
@@ -289,6 +459,14 @@ ON_APPLICATION_START() {
     sWindowFrames      = 0;
     sStatsWritten      = false;
     sNotification      = 0;
+    sClock             = VfrClock();
+    sPartialLogged     = false;
+    sScanAddr = sScanEnd = sScanPasses = sScanPause = sScanReadable = 0;
+    sGuardPending      = false;
+    sGuardFrames       = 0;
+    sSkippedWaits      = 0;
+    sReports           = 0;
+    ResetCounters();
     for (FpsStats &s : sStats) s.reset();
 
     if (!sActive) return;
@@ -298,6 +476,14 @@ ON_APPLICATION_START() {
     WUPSStorageAPI::GetOrStoreDefault(sModeKey, sMode, (int32_t) MODE_ORIGINAL);
     if (sMode < MODE_ORIGINAL || sMode > MODE_UNCAPPED) sMode = MODE_ORIGINAL;
     WUPSStorageAPI::GetOrStoreDefault("showFps", sShowFps, true);
+    bool pending = false;
+    if (sIsBotw) WUPSStorageAPI::GetOrStoreDefault("botwPending", pending, false);
+    if (pending) { // la sesion anterior no duro lo suficiente ni salio con normalidad
+        sMode = MODE_ORIGINAL;
+        WUPSStorageAPI::Store(sModeKey, sMode);
+        WUPSStorageAPI::Store("botwPending", false);
+        Log("BotW: la sesion anterior no termino bien; modo devuelto a Original");
+    }
     WUPSStorageAPI::SaveStorage();
 
     sNotificationReady = NotificationModule_InitLibrary() == NOTIFICATION_MODULE_RESULT_SUCCESS;
@@ -311,6 +497,7 @@ ON_ACQUIRED_FOREGROUND() {
 
 ON_APPLICATION_REQUESTS_EXIT() {
     WriteStats();
+    SetGuard(false);
     if (sNotification) {
         NotificationModule_FinishDynamicNotification(sNotification, 0.0f);
         sNotification = 0;
@@ -319,6 +506,7 @@ ON_APPLICATION_REQUESTS_EXIT() {
 
 ON_APPLICATION_ENDS() {
     WriteStats();
+    sClock.detach();
     if (sNotificationReady) {
         NotificationModule_DeInitLibrary();
         sNotificationReady = false;

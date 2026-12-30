@@ -13,5 +13,6 @@ FPS Unlock is GPL-3.0-or-later ([LICENSE](LICENSE)).
 ## Used as a reference, not shipped
 
 [cemu_graphic_packs](https://github.com/cemu-project/cemu_graphic_packs),
+[zeldaret/botw](https://github.com/zeldaret/botw) (behaviour of the game's clock; no code copied),
 [CodePatchPlugin](https://github.com/theawesomecoder61/CodePatchPlugin),
 [CafeLoader](https://github.com/aboood40091/CafeLoader) and [Cemu](https://github.com/cemu-project/Cemu).
