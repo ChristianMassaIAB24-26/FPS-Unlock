@@ -74,6 +74,9 @@ struct WUPSConfigItemMultipleValues {
     };
     template<class V, class C>
     static FakeItem CreateFromValue(const char *, const char *name, int32_t, int32_t current, const V &values, C) {
-        return {std::string(name) + ": " + values[current].name};
+        for (const auto &v : values) { // se busca por valor, como la libreria real
+            if ((int32_t) v.value == current) return {std::string(name) + ": " + v.name};
+        }
+        return {std::string(name) + ": ?"};
     }
 };

@@ -71,6 +71,11 @@ static void TestOtherGame() {
     Check(Notified("59.9 fps | tope 60"), "tope 60: no pasa de 59,94");
     Frames(100, 25);
     Check(Notified("25.0 fps | tope 60"), "tope 60: si el juego da 25, salen 25 (no cae a 20)");
+    SelectMode(MODE_30);
+    Frames(300, 200);
+    Check(gInterval == 0 && Notified("30.0 fps | 30 reales"), "30 reales: no pasa de 30");
+    Frames(150, 28);
+    Check(Notified("28.0 fps | 30 reales"), "30 reales: si el juego da 28, salen 28");
     gSleeps = 0;
     SelectMode(MODE_UNCAPPED);
     Frames(270, 90); // 3 s: la primera ventana del contador aun mezcla fotogramas de 25
@@ -81,11 +86,11 @@ static void TestOtherGame() {
     Frames(1, 30);
     Check(gInterval == 2, "volver a Original restaura el intervalo del juego");
 
-    SelectMode(MODE_60);
+    SelectMode(MODE_30);
     Quit();
     Start(OTHER_GAME);
     GameSetsInterval(2);
-    Check(gInterval == 0, "el modo se recuerda al volver a abrir el juego");
+    Check(gInterval == 0 && sMode == MODE_30, "el modo se recuerda al volver a abrir el juego");
     Quit();
 
     Start(OTHER_GAME + 0x100);
@@ -189,6 +194,7 @@ static void TestBotw() {
     GameSetsInterval(2);
     Check(About(PlaySpeed(60, 0.004f), 1, 0.01f) && About(sFps, 30, 0.5f), "Original: 30 fps a su velocidad");
     Check(gInterval == 2 && !sClock.attached() && !Flag(1), "Original: ni se busca ni se toca nada");
+    Check(About(PlaySpeed(60, 0.036f), 1, 0.01f) && About(sFps, 20, 0.5f), "Original: con 36 ms por imagen cae a 20 fps");
 
     SelectMode(MODE_60);
     Play(5, 0.004f);
@@ -199,6 +205,10 @@ static void TestBotw() {
     Check(gRealWaits == 0, "tope 60: no espera al vsync");
     Check(About(PlaySpeed(300, 0.022f), 1, 0.01f) && About(sFps, 45.4f, 0.5f), "si solo da 45, 45 a su velocidad");
     Check(gStore["botwPending"] == 1, "sesion pendiente de darse por buena");
+
+    SelectMode(MODE_30);
+    Check(About(PlaySpeed(300, 0.004f), 1, 0.01f) && About(sFps, 29.97f, 0.1f), "30 reales: 30 fps a su velocidad");
+    Check(About(PlaySpeed(300, 0.036f), 1, 0.01f) && About(sFps, 27.8f, 0.2f), "30 reales: con 36 ms por imagen, 27,8 fps a su velocidad");
 
     SelectMode(MODE_UNCAPPED);
     Check(About(PlaySpeed(600, 0.001f), 1, 0.01f) && About(sFps, 59.94f, 0.5f), "sin limite: en BotW, 60 como mucho");
@@ -219,6 +229,7 @@ static void TestBotw() {
     MenuOpened(0);
     for (const std::string &line : gMenu) fprintf(sOut, "      menu: %s\n", line.c_str());
     Check(gMenu.size() == 3, "menu de BotW: modo, estado y contador");
+    Check(gMenu[0].find("Tope de 60 fps") != std::string::npos, "el menu ensena el modo elegido");
     Quit();
     Check(gStore["botwPending"] == 0, "salida normal: sesion dada por buena");
 

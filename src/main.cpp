@@ -60,7 +60,10 @@ enum Mode : int32_t {
     MODE_ORIGINAL = 0,
     MODE_60       = 1,
     MODE_UNCAPPED = 2,
+    MODE_30       = 3, // al final: el numero se guarda en los ajustes
+    MODE_COUNT
 };
+constexpr const char *MODE_NAMES[MODE_COUNT] = {"original", "tope 60", "sin limite", "30 reales"};
 
 // Ajustes
 int32_t sMode  = MODE_ORIGINAL; // se guarda por juego
@@ -77,9 +80,9 @@ bool sGameIntervalKnown;
 uint32_t sGameInterval;
 uint32_t sIntervalBeforeForce;
 
-FpsStats sStats[3]; // una por modo
+FpsStats sStats[MODE_COUNT]; // una por modo
 OSTime sLastFrame;
-OSTime sNextFrame;   // tope de 60: cuando puede salir el siguiente fotograma
+OSTime sNextFrame;   // con tope: cuando puede salir el siguiente fotograma
 uint32_t sRecover;   // fotogramas que quedan de la vuelta del menu HOME
 OSTime sWindowStart;
 uint32_t sWindowFrames;
@@ -174,8 +177,7 @@ void ShowNotification(float fps) {
         return;
     }
     char text[96];
-    static const char *const kLabel[] = {"original", "tope 60", "sin limite"};
-    snprintf(text, sizeof(text), "%.1f fps | %s", (double) fps, kLabel[EffectiveMode()]);
+    snprintf(text, sizeof(text), "%.1f fps | %s", (double) fps, MODE_NAMES[EffectiveMode()]);
     if (!sNotification) {
         NotificationModuleHandle handle = 0;
         if (NotificationModule_AddDynamicNotification(text, &handle) == NOTIFICATION_MODULE_RESULT_SUCCESS) {
@@ -325,7 +327,9 @@ void OnFrame() {
 
     int32_t mode = EffectiveMode();
     ApplyInterval();
-    if (mode == MODE_60 || (mode != MODE_ORIGINAL && sIsBotw)) LimitTo((OSTime) OSTimerClockSpeed * 1001 / 60000); // 59,94 Hz, como la tele
+    // La tele va a 59,94 Hz.
+    if (mode == MODE_30) LimitTo((OSTime) OSTimerClockSpeed * 1001 / 30000);
+    else if (mode == MODE_60 || (mode == MODE_UNCAPPED && sIsBotw)) LimitTo((OSTime) OSTimerClockSpeed * 1001 / 60000);
 
     OSTime now = OSGetSystemTime();
     if (sLastFrame == 0) {
@@ -358,11 +362,10 @@ void OnFrame() {
 void WriteStats() {
     if (!sActive || sStatsWritten) return;
     sStatsWritten                 = true;
-    static const char *const kName[] = {"original", "tope 60", "sin limite"};
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < MODE_COUNT; i++) {
         const FpsStats &s = sStats[i];
         if (s.seconds <= 0.0f) continue;
-        Log("resumen [%s]: %.0f s, media %.1f fps, minimo %.1f, maximo %.1f", kName[i], (double) s.seconds,
+        Log("resumen [%s]: %.0f s, media %.1f fps, minimo %.1f, maximo %.1f", MODE_NAMES[i], (double) s.seconds,
             (double) (s.frames / s.seconds), (double) s.minWindow, (double) s.maxWindow);
     }
 }
@@ -391,6 +394,7 @@ WUPSConfigAPICallbackStatus MenuOpened(WUPSConfigCategoryHandle rootHandle) {
         }
         static constexpr WUPSConfigItemMultipleValues::ValuePair kModes[] = {
                 {MODE_ORIGINAL, "Original (no tocar)"},
+                {MODE_30, "30 fps reales (sin caer a 20)"},
                 {MODE_60, "Tope de 60 fps"},
                 {MODE_UNCAPPED, "Sin limite"},
         };
@@ -473,7 +477,7 @@ ON_APPLICATION_START() {
     snprintf(sModeKey, sizeof(sModeKey), "mode_%016llX", (unsigned long long) sTitleId);
     sMode = MODE_ORIGINAL;
     WUPSStorageAPI::GetOrStoreDefault(sModeKey, sMode, (int32_t) MODE_ORIGINAL);
-    if (sMode < MODE_ORIGINAL || sMode > MODE_UNCAPPED) sMode = MODE_ORIGINAL;
+    if (sMode < MODE_ORIGINAL || sMode >= MODE_COUNT) sMode = MODE_ORIGINAL;
     WUPSStorageAPI::GetOrStoreDefault("showFps", sShowFps, true);
     bool pending = false;
     if (sIsBotw) WUPSStorageAPI::GetOrStoreDefault("botwPending", pending, false);

@@ -12,6 +12,7 @@ Se abre dentro del juego con **L + cruceta abajo + Menos** → *FPS Unlock*. El 
 | Modo | Efecto |
 |---|---|
 | Original (no tocar) | El juego como es (viene puesto) |
+| 30 fps reales | Sin sincronización vertical y nunca por encima de 29,97. Para juegos de 30 fps: si una imagen tarda de más, baja a 28 o 25 en vez de caer a 20. Un juego de 60 fps puede ir a cámara lenta |
 | Tope de 60 fps | Sin sincronización vertical y nunca por encima de 59,94. Si el juego da 25, salen 25 |
 | Sin límite | Sin sincronización y sin tope: se ve lo que de verdad da la consola |
 
@@ -21,11 +22,14 @@ ligada a los fps irán acelerados. **No lo uses jugando online.**
 ### Breath of the Wild (experimental, desde la 0.4)
 
 En este juego el plugin ajusta además el reloj interno para que no vaya acelerado, y también *Sin límite* se queda en
-60 fps. **Esta parte aún no se ha probado en una consola**: haz copia de tu partida. Hace falta la v208. Se sabe que
-por encima de 30 fps los temporizadores del sonido (por ejemplo, los fundidos) van rápidos, y que algunas cosas avanzan
-lo mismo en cada imagen sea cual sea la velocidad, entre ellas algunos personajes que recorren caminos; puede haber más.
-Si el plugin no reconoce el reloj, no cambia nada. Si una sesión no dura unos 5 minutos ni se cierra con normalidad, la
-siguiente empieza en *Original*.
+60 fps. **En una consola solo se ha probado un rato**, con la versión europea: haz copia de tu partida. Hace falta la
+v208. Con el tope de 60, la primera partida dio 35 fps de media en 7 minutos; *30 fps reales* evita además las caídas a
+20 del juego original.
+
+Se sabe que por encima de 30 fps los temporizadores del sonido (por ejemplo, los fundidos) van rápidos, y que algunas
+cosas avanzan lo mismo en cada imagen sea cual sea la velocidad, entre ellas algunos personajes que recorren caminos;
+puede haber más. Si el plugin no reconoce el reloj, no cambia nada. Si una sesión no dura unos 5 minutos ni se cierra
+con normalidad, la siguiente empieza en *Original*.
 
 ## Instalar
 

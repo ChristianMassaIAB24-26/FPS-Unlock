@@ -12,6 +12,7 @@ Open it in a game with **L + D-pad Down + Minus** → *FPS Unlock*. The mode is 
 | Mode | Effect |
 |---|---|
 | Original | The game is left alone (default) |
+| 30 fps, no VSync (*30 fps reales*) | VSync off, never above 29.97. For 30 fps games: when a frame runs late it drops to 28 or 25 instead of falling to 20. A 60 fps game may run in slow motion |
 | 60 fps cap | VSync off, never above 59.94. A game that can only do 25 shows 25 |
 | No limit | VSync off, no cap: shows what the console can really do |
 
@@ -21,10 +22,14 @@ to the frame rate will run fast. **Do not use it online.**
 ### Breath of the Wild (experimental, from 0.4)
 
 In this game the plugin also adjusts the internal clock so that it does not run fast, and *No limit* stops at 60 fps
-too. **This part has not been tested on a console yet**: back up your save. It needs v208. Above 30 fps the sound timers
-(fades, for example) are known to run fast, and some things advance by the same amount every frame whatever the frame
-rate, including some characters that walk along roads; there may be more. If the plugin does not recognise the clock, it
-changes nothing. If a session neither lasts about 5 minutes nor closes normally, the next one starts in *Original*.
+too. **It has only been tried briefly on a console**, with the European version: back up your save. It needs v208. With
+the 60 fps cap, the first session averaged 35 fps over 7 minutes; *30 fps, no VSync* also avoids the original game's
+drops to 20.
+
+Above 30 fps the sound timers (fades, for example) are known to run fast, and some things advance by the same amount
+every frame whatever the frame rate, including some characters that walk along roads; there may be more. If the plugin
+does not recognise the clock, it changes nothing. If a session neither lasts about 5 minutes nor closes normally, the
+next one starts in *Original*.
 
 ## Install
 
