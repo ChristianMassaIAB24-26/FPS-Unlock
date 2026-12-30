@@ -1,0 +1,8 @@
+# Lo que sale de compilar (se vuelve a generar con ./compilar.sh)
+build/
+deps/
+dist/
+*.o
+*.elf
+*.rpx
+*.wps
