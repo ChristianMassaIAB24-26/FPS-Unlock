@@ -50,6 +50,7 @@ private:
     bool mGameOverride        = false; // el juego ya tenia fijado su intervalo
     uint32_t mGameOverrideValue = 0;
     uint32_t mInterval        = 0;
+    float mOwed               = 0.0f; // refrescos pasados que aun no se han repartido
     float mSmoothed           = 0.0f;
     float mRatio              = 1.0f;
 };

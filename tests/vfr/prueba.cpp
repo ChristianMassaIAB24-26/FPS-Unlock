@@ -37,6 +37,7 @@ union Word {
 struct Game {
     Word mem[96];
     float now; // proporcion con la que avanza este fotograma
+    float ui;  // paso de la interfaz: medio por cada refresco entero
 
     Word *t() { return mem + 16; }
     uint32_t at(int i) { return (uint32_t) (t() + i); }
@@ -74,6 +75,7 @@ struct Game {
         }
         t()[-2].f = t()[-5].f;
         now       = t()[-2].f;
+        ui        = (float) (t()[-4].u ? t()[-4].u : 1) * 0.5f;
     }
 };
 static Game g;
@@ -83,19 +85,22 @@ static volatile uint32_t *Table() {
 }
 
 // Velocidad del juego respecto al tiempo real, ya estabilizado. `refreshes`: lo que contaria el juego.
+static float sUiSpeed; // lo mismo para la interfaz
 static float Speed(VfrClock &clock, float dtA, float dtB, int frames, uint32_t refreshes) {
     for (int i = 0; i < 60; i++) {
         g.update(refreshes);
         clock.drive(i & 1 ? dtB : dtA);
     }
-    float real = 0, game = 0;
+    float real = 0, game = 0, ui = 0;
     for (int i = 0; i < frames; i++) {
         float dt = i & 1 ? dtB : dtA;
         g.update(refreshes);
         game += g.now / 30.0f;
+        ui += g.ui / 30.0f;
         real += dt;
         clock.drive(dt);
     }
+    sUiSpeed = ui / real;
     return game / real;
 }
 
@@ -117,7 +122,7 @@ static void TestRecognition() {
 }
 
 static void TestSpeed() {
-    static const float kFps[] = {20, 24, 30, 37, 45, 60, 75, 90, 120};
+    static const float kFps[] = {20, 24, 30, 37, 45, 52, 60};
     for (float fps : kFps) {
         g.build();
         VfrClock clock;
@@ -127,8 +132,11 @@ static void TestSpeed() {
         PrintInt((int) fps);
         Print(" fps el juego va al ");
         PrintInt((int) (speed * 1000 + 0.5f));
-        Print(" por mil\n");
-        Check(Near(speed, 1, 0.005f), "velocidad correcta");
+        Print(" por mil y la interfaz al ");
+        PrintInt((int) (sUiSpeed * 1000 + 0.5f));
+        Print("\n");
+        Check(Near(speed, 1, 0.005f), "velocidad del juego correcta");
+        Check(Near(sUiSpeed, 1, 0.01f), "velocidad de la interfaz correcta");
     }
     g.build();
     VfrClock clock;

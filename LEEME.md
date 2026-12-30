@@ -20,11 +20,12 @@ ligada a los fps irán acelerados. **No lo uses jugando online.**
 
 ### Breath of the Wild (experimental, desde la 0.4)
 
-En este juego el plugin ajusta además el reloj interno para que no vaya acelerado, y *Sin límite* llega como
-mucho a 120 fps. **Esta parte aún no se ha probado en una consola**: haz copia de tu partida. Hace falta la v208. Se
-sabe que por encima de 30 fps los temporizadores del sonido (por ejemplo, los fundidos) van rápidos, y que la interfaz
-solo va exacta a 30 y 60 fps; puede haber más cosas que no sigan el reloj. Si el plugin no reconoce el reloj, no
-cambia nada. Si una sesión no dura unos 5 minutos ni se cierra con normalidad, la siguiente empieza en *Original*.
+En este juego el plugin ajusta además el reloj interno para que no vaya acelerado, y también *Sin límite* se queda en
+60 fps. **Esta parte aún no se ha probado en una consola**: haz copia de tu partida. Hace falta la v208. Se sabe que
+por encima de 30 fps los temporizadores del sonido (por ejemplo, los fundidos) van rápidos, y que algunas cosas avanzan
+lo mismo en cada imagen sea cual sea la velocidad, entre ellas algunos personajes que recorren caminos; puede haber más.
+Si el plugin no reconoce el reloj, no cambia nada. Si una sesión no dura unos 5 minutos ni se cierra con normalidad, la
+siguiente empieza en *Original*.
 
 ## Instalar
 
@@ -73,12 +74,21 @@ las pruebas en consola las hizo quien mantiene el repositorio.
 2. **Encontrarlo.** El objeto contiene 18 punteros hacia sí mismo. El plugin recorre la memoria del juego un poco en
    cada fotograma hasta dar con esa forma. En el ejecutable v208 europeo las posiciones son las esperadas, y en el juego
    en marcha en Cemu solo hay una coincidencia, la correcta.
-3. **Ajustarlo.** Una vez por fotograma se escribe la proporción medida. No se modifica ninguna instrucción.
+3. **Ajustarlo.** Una vez por fotograma se escribe la proporción medida. No se modifica ninguna instrucción. La interfaz
+   solo entiende refrescos enteros, así que se reparten para que la media sea exacta: a 45 fps, 1, 1, 2, 1, 1, 2...
+   Por encima de 60 fps no hay reparto posible, y por eso el tope.
 4. **El límite de 30.** En cada fotograma, el juego repite `GX2WaitForVsync` y `GX2GetSwapStatus` hasta que se ha
    mostrado todo lo entregado. El plugin intercepta las dos: se salta la espera y responde que no queda nada pendiente.
-5. **Medido con el juego en Cemu a 60 fps**, en la pantalla inicial y escribiendo el reloj desde fuera, porque Cemu no
-   carga plugins: sin ajustar, los 8 contadores observados iban al doble; ajustado, 5 volvieron a su ritmo. Los otros 3
-   son del sonido, que recorta la proporción a un mínimo de 1.
+5. **Medido con el juego en Cemu**, escribiendo el reloj desde fuera porque Cemu no carga plugins:
+   - Durante el arranque, a 60 fps: sin ajustar, los 8 contadores observados iban al doble; ajustado, 5 volvieron a su
+     ritmo. Los otros 3 son del sonido.
+   - Durante el arranque, a 45 fps: el juego y la interfaz van a su velocidad, con menos de un 1 % de error.
+   - En la partida, imponiendo el paso de 20, 30 y 60 fps (el PC de pruebas solo daba unos 13): el salto de Link dura
+     siempre 0,40 s de juego y su carrera va siempre a 5,56 m/s. Con el paso de 60 el salto sube un 7 % menos que con
+     el de 30.
+6. **Lo que queda.** El sonido recorta la proporción a un mínimo de 1. Las dos formas encontradas de evitarlo se han
+   descartado: cambiar los fps de diseño del reloj, que otras partes usan para pasar segundos a fotogramas, y bajar esa
+   constante, que el sonido también usa para otras cosas.
 
 En privado se probó antes otra corrección, basada en el pack FPS++. **No está incluida**: ni su código ni sus
 direcciones, porque sus autores no permiten redistribuirlo, ni partes de él, sin permiso.

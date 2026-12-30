@@ -302,7 +302,7 @@ void BotwFrame(int32_t mode, float frameSeconds) {
 }
 
 const char *BotwStatusText() {
-    if (sClock.attached()) return "BotW (experimental): reloj del juego encontrado";
+    if (sClock.attached()) return "BotW (experimental): reloj encontrado, 60 fps como mucho";
     if (sMode == MODE_ORIGINAL) return "BotW (experimental): elige un modo";
     if (sScanPasses >= SCAN_PASSES) return "BotW: reloj no encontrado, no se toca";
     return "BotW (experimental): buscando el reloj del juego";
@@ -325,8 +325,7 @@ void OnFrame() {
 
     int32_t mode = EffectiveMode();
     ApplyInterval();
-    if (mode == MODE_60) LimitTo((OSTime) OSTimerClockSpeed * 1001 / 60000); // 59,94 Hz, como la tele
-    else if (mode == MODE_UNCAPPED && sIsBotw) LimitTo((OSTime) OSTimerClockSpeed / 120); // lo que admite VfrClock
+    if (mode == MODE_60 || (mode != MODE_ORIGINAL && sIsBotw)) LimitTo((OSTime) OSTimerClockSpeed * 1001 / 60000); // 59,94 Hz, como la tele
 
     OSTime now = OSGetSystemTime();
     if (sLastFrame == 0) {

@@ -201,7 +201,7 @@ static void TestBotw() {
     Check(gStore["botwPending"] == 1, "sesion pendiente de darse por buena");
 
     SelectMode(MODE_UNCAPPED);
-    Check(About(PlaySpeed(600, 0.001f), 1, 0.01f) && About(sFps, 120, 1), "sin limite: hasta 120 a su velocidad");
+    Check(About(PlaySpeed(600, 0.001f), 1, 0.01f) && About(sFps, 59.94f, 0.5f), "sin limite: en BotW, 60 como mucho");
 
     plugin_acquired_foreground();
     Play(10, 0.004f);

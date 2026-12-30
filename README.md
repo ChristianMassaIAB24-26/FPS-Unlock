@@ -20,11 +20,11 @@ to the frame rate will run fast. **Do not use it online.**
 
 ### Breath of the Wild (experimental, from 0.4)
 
-In this game the plugin also adjusts the internal clock so that it does not run fast, and *No limit* stops at 120 fps.
-**This part has not been tested on a console yet**: back up your save. It needs v208. Above 30 fps the sound timers
-(fades, for example) are known to run fast, and the interface is only exact at 30 and 60 fps; other things may not follow
-the clock either. If the plugin does not recognise the clock, it changes nothing. If a session neither lasts
-about 5 minutes nor closes normally, the next one starts in *Original*.
+In this game the plugin also adjusts the internal clock so that it does not run fast, and *No limit* stops at 60 fps
+too. **This part has not been tested on a console yet**: back up your save. It needs v208. Above 30 fps the sound timers
+(fades, for example) are known to run fast, and some things advance by the same amount every frame whatever the frame
+rate, including some characters that walk along roads; there may be more. If the plugin does not recognise the clock, it
+changes nothing. If a session neither lasts about 5 minutes nor closes normally, the next one starts in *Original*.
 
 ## Install
 
@@ -71,12 +71,21 @@ the console testing was done by the repository owner.
 2. **Finding it.** The object holds 18 pointers to itself. The plugin walks the game's memory, a little every frame,
    until it finds that shape. In the European v208 executable the layout is the expected one, and in the game running in
    Cemu there is a single match, the right one.
-3. **Adjusting it.** The measured ratio is written once per frame. No instruction is modified.
+3. **Adjusting it.** The measured ratio is written once per frame. No instruction is modified. The interface only
+   understands whole refreshes, so they are spread out to make the average exact: at 45 fps, 1, 1, 2, 1, 1, 2...
+   Above 60 fps that is impossible, hence the cap.
 4. **The 30 fps limit.** Every frame the game repeats `GX2WaitForVsync` and `GX2GetSwapStatus` until everything it handed
    over has been shown. The plugin hooks both: it skips the wait and answers that nothing is pending.
-5. **Measured with the game in Cemu at 60 fps**, on the title screen and writing the clock from outside, because Cemu
-   does not load plugins: unadjusted, the 8 counters observed ran at double speed; adjusted, 5 went back to their normal
-   rate. The other 3 belong to the sound, which clamps the ratio to a minimum of 1.
+5. **Measured with the game in Cemu**, writing the clock from outside because Cemu does not load plugins:
+   - During start-up, at 60 fps: unadjusted, the 8 counters observed ran at double speed; adjusted, 5 went back to
+     their normal rate. The other 3 belong to the sound.
+   - During start-up, at 45 fps: the game and the interface run at the right speed, with less than 1 % error.
+   - In play, forcing the step for 20, 30 and 60 fps (the test PC only managed about 13): Link's jump always lasts
+     0.40 s of game time and he always runs at 5.56 m/s. With the 60 fps step the jump is 7 % lower than with the
+     30 fps one.
+6. **What is left.** The sound clamps the ratio to a minimum of 1. The two ways found around it were rejected: changing
+   the clock's design frame rate, which other parts use to turn seconds into frames, and lowering that constant, which
+   the sound also uses for other things.
 
 An earlier correction based on the FPS++ graphic pack was tried privately. It is **not included**, neither its code
 nor its addresses: its authors do not allow redistributing it or parts of it without permission.

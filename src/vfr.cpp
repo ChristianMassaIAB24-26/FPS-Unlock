@@ -92,7 +92,7 @@ bool VfrClock::drive(float frameSeconds) {
     if (!mDriving) {
         mGameOverride      = *forcedFlag != 0;
         mGameOverrideValue = mTable[FORCED];
-        mInterval          = mTable[INTERVAL];
+        mOwed              = 0.0f;
         mSmoothed          = 1.0f / design;
         mDriving           = true;
     }
@@ -101,14 +101,16 @@ bool VfrClock::drive(float frameSeconds) {
     // Las pausas largas (menu HOME, cargas) no cuentan.
     if (frameSeconds > 0.0f && frameSeconds < 0.25f) mSmoothed += (frameSeconds - mSmoothed) * 0.2f;
 
-    // De 120 a 20 fps, sea cual sea la velocidad de diseno.
-    float seconds = Clamp(mSmoothed, 1.0f / 120.0f, 1.0f / 20.0f);
+    // De 60 a 20 fps, sea cual sea la velocidad de diseno. Por encima de 60 la interfaz, que solo
+    // entiende refrescos enteros, iria acelerada.
+    float seconds = Clamp(mSmoothed, 1.0f / REFRESH, 1.0f / 20.0f);
     mRatio        = seconds * design;
 
-    // Refrescos enteros mas cercanos, con margen para no saltar de uno a otro sin parar.
-    float refreshes = seconds * REFRESH;
-    float distance  = refreshes - (float) mInterval;
-    if (distance > 0.6f || distance < -0.6f) mInterval = refreshes < 1.5f ? 1 : (uint32_t) (refreshes + 0.5f);
+    // La interfaz avanza segun los refrescos enteros. Se reparten para que la media sea exacta:
+    // a 45 fps, por ejemplo, 1, 1, 2, 1, 1, 2...
+    mOwed += seconds * REFRESH;
+    mInterval = mOwed < 1.5f ? 1 : (uint32_t) (mOwed + 0.5f);
+    mOwed -= (float) mInterval;
 
     // Con el intervalo impuesto igual al que esta en curso, el juego no recalcula la proporcion
     // y usa la que se deja aqui.
