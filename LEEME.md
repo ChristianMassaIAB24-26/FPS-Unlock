@@ -13,6 +13,7 @@ Se abre dentro del juego con **L + cruceta abajo + Menos** → *FPS Unlock*. El 
 |---|---|
 | Original (no tocar) | El juego como es (viene puesto) |
 | 30 fps reales | Sin sincronización vertical y nunca por encima de 29,97. Para juegos de 30 fps: si una imagen tarda de más, baja a 28 o 25 en vez de caer a 20. Un juego de 60 fps puede ir a cámara lenta |
+| 60 fps con vsync (desde la 0.5) | Sin cortes. Para juegos de 30 fps poco exigentes: una imagen que llega tarde espera al siguiente refresco de la tele. Con unas pocas tardías la media baja algo (a 50, por ejemplo); si lo son casi todas, según el juego puede caer a 30 o a 20. No sale en *Breath of the Wild* |
 | Tope de 60 fps | Sin sincronización vertical y nunca por encima de 59,94. Si el juego da 25, salen 25 |
 | Sin límite | Sin sincronización y sin tope: se ve lo que de verdad da la consola |
 

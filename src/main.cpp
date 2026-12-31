@@ -17,13 +17,14 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <vector>
 
 #include "frametime.h"
 #include "vfr.h"
 
 WUPS_PLUGIN_NAME("FPS Unlock");
 WUPS_PLUGIN_DESCRIPTION("Cambia el limite de fps de los juegos y muestra los fps");
-WUPS_PLUGIN_VERSION("0.4");
+WUPS_PLUGIN_VERSION("0.5");
 WUPS_PLUGIN_AUTHOR("ChristianMassaIAB24-26");
 WUPS_PLUGIN_LICENSE("GPL-3.0-or-later");
 
@@ -60,10 +61,11 @@ enum Mode : int32_t {
     MODE_ORIGINAL = 0,
     MODE_60       = 1,
     MODE_UNCAPPED = 2,
-    MODE_30       = 3, // al final: el numero se guarda en los ajustes
+    MODE_30       = 3,
+    MODE_60_VSYNC = 4, // los nuevos, al final: el numero se guarda en los ajustes
     MODE_COUNT
 };
-constexpr const char *MODE_NAMES[MODE_COUNT] = {"original", "tope 60", "sin limite", "30 reales"};
+constexpr const char *MODE_NAMES[MODE_COUNT] = {"original", "tope 60", "sin limite", "30 reales", "60 con vsync"};
 
 // Ajustes
 int32_t sMode  = MODE_ORIGINAL; // se guarda por juego
@@ -139,13 +141,18 @@ int32_t EffectiveMode() {
     return sMode;
 }
 
+// Refrescos de la tele que dura cada imagen: 1 es sincronizar a 60, 0 es no sincronizar.
+uint32_t ForcedInterval(int32_t mode) {
+    return mode == MODE_60_VSYNC ? 1 : 0;
+}
+
 // El juego fija su intervalo. ApplyInterval llama a la funcion real y no pasa por aqui.
 DECL_FUNCTION(void, GX2SetSwapInterval, uint32_t interval) {
     sGameInterval      = interval;
     sGameIntervalKnown = true;
     int32_t mode       = EffectiveMode();
     if (mode != MODE_ORIGINAL) {
-        interval = 0;
+        interval = ForcedInterval(mode);
         sForced  = true;
     }
     real_GX2SetSwapInterval(interval);
@@ -161,7 +168,7 @@ void ApplyInterval() {
         sForced = false;
     } else {
         if (!sForced) sIntervalBeforeForce = current;
-        wanted  = 0;
+        wanted  = ForcedInterval(mode);
         sForced = true;
     }
     if (wanted != current) real_GX2SetSwapInterval(wanted);
@@ -392,14 +399,16 @@ WUPSConfigAPICallbackStatus MenuOpened(WUPSConfigCategoryHandle rootHandle) {
             root.add(WUPSConfigItemStub::Create("Abre este menu dentro de un juego"));
             return WUPSCONFIG_API_CALLBACK_RESULT_SUCCESS;
         }
-        static constexpr WUPSConfigItemMultipleValues::ValuePair kModes[] = {
+        std::vector<WUPSConfigItemMultipleValues::ValuePair> modes = {
                 {MODE_ORIGINAL, "Original (no tocar)"},
                 {MODE_30, "30 fps reales (sin caer a 20)"},
-                {MODE_60, "Tope de 60 fps"},
+                {MODE_60, "Tope de 60 fps (sin vsync)"},
                 {MODE_UNCAPPED, "Sin limite"},
         };
+        // En BotW no: con vsync volveria a caer a 30 y a 20, y su bucle de espera no esta probado asi.
+        if (!sIsBotw) modes.insert(modes.begin() + 2, {MODE_60_VSYNC, "60 fps con vsync (sin cortes)"});
         root.add(WUPSConfigItemMultipleValues::CreateFromValue("mode", "Fps de este juego", (int32_t) MODE_ORIGINAL,
-                                                               sMode, kModes, ModeChanged));
+                                                               sMode, modes, ModeChanged));
         if (sIsBotw) root.add(WUPSConfigItemStub::Create(BotwStatusText()));
         root.add(WUPSConfigItemBoolean::Create("showFps", "Mostrar fps", true, sShowFps, BoolChanged));
     } catch (std::exception &e) {
@@ -477,7 +486,7 @@ ON_APPLICATION_START() {
     snprintf(sModeKey, sizeof(sModeKey), "mode_%016llX", (unsigned long long) sTitleId);
     sMode = MODE_ORIGINAL;
     WUPSStorageAPI::GetOrStoreDefault(sModeKey, sMode, (int32_t) MODE_ORIGINAL);
-    if (sMode < MODE_ORIGINAL || sMode >= MODE_COUNT) sMode = MODE_ORIGINAL;
+    if (sMode < MODE_ORIGINAL || sMode >= MODE_COUNT || (sIsBotw && sMode == MODE_60_VSYNC)) sMode = MODE_ORIGINAL;
     WUPSStorageAPI::GetOrStoreDefault("showFps", sShowFps, true);
     bool pending = false;
     if (sIsBotw) WUPSStorageAPI::GetOrStoreDefault("botwPending", pending, false);

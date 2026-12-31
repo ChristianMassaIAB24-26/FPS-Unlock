@@ -13,6 +13,7 @@ Open it in a game with **L + D-pad Down + Minus** → *FPS Unlock*. The mode is 
 |---|---|
 | Original | The game is left alone (default) |
 | 30 fps, no VSync (*30 fps reales*) | VSync off, never above 29.97. For 30 fps games: when a frame runs late it drops to 28 or 25 instead of falling to 20. A 60 fps game may run in slow motion |
+| 60 fps with VSync (*60 fps con vsync*, from 0.5) | No tearing. For undemanding 30 fps games: a late frame waits for the next TV refresh. A few late ones lower the average a little (to 50, say); if nearly all are late, depending on the game it can fall to 30 or 20. Not offered in *Breath of the Wild* |
 | 60 fps cap | VSync off, never above 59.94. A game that can only do 25 shows 25 |
 | No limit | VSync off, no cap: shows what the console can really do |
 

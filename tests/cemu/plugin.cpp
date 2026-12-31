@@ -77,6 +77,27 @@ static void TestOtherGame() {
     Frames(150, 28);
     Check(Notified("28.0 fps | 30 reales"), "30 reales: si el juego da 28, salen 28");
     gSleeps = 0;
+    SelectMode(MODE_60_VSYNC);
+    Frames(1, 30);
+    Check(gInterval == 1, "60 con vsync: intervalo 1 al venir de un modo sin vsync");
+    GameSetsInterval(2);
+    Check(gInterval == 1, "60 con vsync: el juego no puede volver a 2");
+    Frames(150, 60);
+    Check(Notified("60.0 fps | 60 con vsync") && gSleeps == 0, "60 con vsync: marca el ritmo la tele, no el temporizador");
+    gMenu.clear();
+    MenuOpened(0);
+    Check(gMenu[0].find("60 fps con vsync") != std::string::npos, "60 con vsync: sale en el menu");
+    SelectMode(MODE_ORIGINAL);
+    Frames(1, 60);
+    Check(gInterval == 2, "60 con vsync: Original restaura el intervalo del juego");
+    SelectMode(MODE_60_VSYNC);
+    Frames(1, 60);
+    Check(gInterval == 1, "60 con vsync: intervalo 1 al venir de Original");
+    Quit();
+    Start(OTHER_GAME);
+    GameSetsInterval(2);
+    Check(gInterval == 1 && sMode == MODE_60_VSYNC, "60 con vsync: se recuerda al volver a abrir el juego");
+    gSleeps = 0;
     SelectMode(MODE_UNCAPPED);
     Frames(270, 90); // 3 s: la primera ventana del contador aun mezcla fotogramas de 25
     Check(gInterval == 0, "Sin limite: intervalo 0");
@@ -243,6 +264,11 @@ static void TestBotw() {
     gStore["botwPending"] = 1;
     Start(BOTW_EUR);
     Check(sMode == MODE_ORIGINAL && gStore["botwPending"] == 0, "tras un cuelgue, empieza en Original");
+    Quit();
+
+    gStore["mode_00050000101C9500"] = MODE_60_VSYNC;
+    Start(BOTW_EUR);
+    Check(sMode == MODE_ORIGINAL, "60 con vsync no existe en BotW: empieza en Original");
     Quit();
 
     fprintf(sOut, "# BotW con otra memoria\n");
